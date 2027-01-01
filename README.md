@@ -19,7 +19,7 @@ Manage system updates inside the noctalia panel. Currently supported APT, Packag
 
 | Field | Value |
 | --- | --- |
-| ID | `tordex/system-updater` |
+| ID | `ilija/system-updater` |
 | Entries | Bar widget: `status`; panel: `panel`; service: `service` |
 
 ## Requirements
@@ -72,7 +72,7 @@ XBPS update adapter requires ```xbps``` (```xbps-install```, ```xbps-query```), 
 Add the system-updater widget from Noctalia's widget picker, then click it to open the panel. You can also open the panel directly or bind it in your compositor:
 
 ```sh
-noctalia msg panel-toggle tordex/system-updater:panel
+noctalia msg panel-toggle ilija/system-updater:panel
 ```
 
 | Action                            | Effect                                                      |
@@ -104,12 +104,12 @@ noctalia msg panel-toggle tordex/system-updater:panel
 
 IPC command to start updates checking:
 ```sh
-noctalia msg plugin tordex/system-updater:service all check
+noctalia msg plugin ilija/system-updater:service all check
 ```
 
 IPC command to start update applying updates:
 ```sh
-noctalia msg plugin tordex/system-updater:service all update
+noctalia msg plugin ilija/system-updater:service all update
 ```
 
 ## Notes

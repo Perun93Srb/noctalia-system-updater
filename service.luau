@@ -350,8 +350,8 @@ start_update_queue = function()
     task_updating.pending[1].state = "running"
     publish_state()
     noctalia.runStream(cmd, function(line: string)
-        local start_prefix = "tordex/system-updater:pid:"
-        local done_prefix = "tordex/system-updater:done:"
+        local start_prefix = "ilija/system-updater:pid:"
+        local done_prefix = "ilija/system-updater:done:"
 
         if starts_with(line, start_prefix) then
             local pid = tonumber(string.sub(line, #start_prefix + 1))
@@ -381,7 +381,7 @@ end
 
 -- Wrap the update command to capture the PID and exit code, so that we can track the progress of the update.
 local function wrap_update_command(cmd)
-    return "echo tordex/system-updater:pid:$$;(" .. cmd .. ") 2>&1;echo tordex/system-updater:done:$?"
+    return "echo ilija/system-updater:pid:$$;(" .. cmd .. ") 2>&1;echo ilija/system-updater:done:$?"
 end
 
 -- Validate the package name to ensure it does not contain any invalid characters.
@@ -479,8 +479,8 @@ local function handle(action, adapter, package)
 end
 
 -- Scriptable control:
---   noctalia msg plugin tordex/system-updater:service all check
---   noctalia msg plugin tordex/system-updater:service all update
+--   noctalia msg plugin ilija/system-updater:service all check
+--   noctalia msg plugin ilija/system-updater:service all update
 function onIpc(event, _payload)
     handle(event, nil, nil)
 end

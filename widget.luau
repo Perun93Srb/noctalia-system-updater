@@ -1,6 +1,30 @@
 --!nonstrict
 
 local state = nil
+local ignored = {}
+
+local function ignoredCount()
+    local n = 0
+    if state == nil or type(state.adapters) ~= "table" then
+        return 0
+    end
+    for _, adapter in pairs(state.adapters) do
+        for _, pkg in ipairs(adapter.updates or {}) do
+            if pkg.name ~= nil and ignored[pkg.name] == true then
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+
+local function visibleTotal()
+    local t = (state ~= nil and tonumber(state.total) or 0) - ignoredCount()
+    if t < 0 then
+        t = 0
+    end
+    return t
+end
 
 local function log(msg)
     noctalia.log("[system-updater] " .. msg)
@@ -16,7 +40,7 @@ end
 local function pending()
     return state ~= nil
         and state.state == "idle"
-        and (state.total or 0) > 0
+        and visibleTotal() > 0
 end
 
 local function render()
@@ -35,7 +59,7 @@ local function render()
     end
 
     if pending() and noctalia.getConfig("show_count") == true then
-        barWidget.setText(tostring(state.total))
+        barWidget.setText(tostring(visibleTotal()))
     else
         barWidget.setText("")
     end
@@ -46,7 +70,7 @@ function update()
 end
 
 function onClick()
-    noctalia.togglePanel("tordex/system-updater:panel")
+    noctalia.togglePanel("ilija/system-updater:panel")
 end
 
 -- Live updates from the plugin's background service.
@@ -58,5 +82,13 @@ noctalia.state.watch("state", function(value)
 end)
 
 noctalia.setUpdateInterval(1000)
+noctalia.state.watch("ignored", function(value)
+    ignored = (type(value) == "table") and value or {}
+    render()
+end)
+
+local ig = noctalia.state.get("ignored")
+ignored = (type(ig) == "table") and ig or {}
+
 state = noctalia.state.get("state")
 render()

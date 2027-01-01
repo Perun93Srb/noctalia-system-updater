@@ -1,8 +1,8 @@
-id = "tordex/system-updater"
+id = "ilija/system-updater"
 name = "System Updates Manager"
-version = "2.2.0"
+version = "2.3.0"
 plugin_api = 43
-author = "tordex"
+author = "Perun93Srb"
 license = "MIT"
 dependencies = ["pkgcli", "apt-get", "dpkg-query", "pkexec", "cargo", "cargo-install-update", "python3", "flatpak", "awk", "bash", "jq", "grep", "coreutils", "sed"]
 tags = ["bar", "panel", "service", "system"]

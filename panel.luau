@@ -4,6 +4,7 @@ local SKIN_PKG_TITLE_FONT_SIZE = 14
 local SKIN_PKG_DESCRIPTION_FONT_SIZE = 11
 local SKIN_PKG_VERSION_FONT_SIZE = 12
 local SKIN_PKG_ICON_SIZE = 48
+local SKIN_PKG_MEMBER_FONT_SIZE = 12
 
 local SKIN_ADAPTER_TITLE_FONT_SIZE = 16
 
@@ -22,6 +23,12 @@ local SKIN_UPDATE_LOG_FONT_SIZE = 10
 local state = nil
 local search_query = ""
 local search_reset_gen = 0
+
+-- Fork: paging per adapter, ignored packages, collapsible component members.
+local PAGE_SIZE = 20
+local expanded_adapters = {}
+local expanded_packages = {}
+local ignored = {}
 
 -- Forward declaration of the render function, so it can be called from other functions before it is defined.
 local render = nil
@@ -50,8 +57,8 @@ local function headline()
     elseif phase == "updating" then
         return tr("status_updating"), "secondary"
     else
-        if totalOf() > 0 then
-            return noctalia.trp("status_idle", totalOf(), {}), "primary"
+        if visibleTotal() > 0 then
+            return noctalia.trp("status_idle", visibleTotal(), {}), "primary"
         end
         if state ~= nil and state.last_check_time ~= nil then
             return tr("status_clean"), "on_surface"
@@ -76,10 +83,15 @@ local function adapter_action(adapter, action)
 end
 
 local function packageRow(item, adapter_name)
+    local pkg_key = adapter_name .. ":" .. tostring(item.id)
+    local members = item.members
+    local has_members = type(members) == "table" and #members > 0
+    local members_open = expanded_packages[pkg_key] == true
+
     local children = {
         ui.label({ text = item.name, fontSize = SKIN_PKG_TITLE_FONT_SIZE, color = "on_surface", flexGrow = 1, maxLines = 1, fontWeight = "bold" }),
     }
-    if item.description ~= "" then
+    if item.description ~= nil and item.description ~= "" then
         table.insert(children, ui.label({ text = item.description, fontSize = SKIN_PKG_DESCRIPTION_FONT_SIZE, color = "on_surface_variant", flexGrow = 1, maxLines = 2 }))
     end
 
@@ -91,25 +103,62 @@ local function packageRow(item, adapter_name)
         table.insert(children, ui.label({ text = item.to_version, fontSize = SKIN_PKG_VERSION_FONT_SIZE, color = "secondary", flexGrow = 1, maxLines = 1, fontWeight = "bold" }))
     end
 
+    if has_members and members_open then
+        for idx, member in ipairs(members) do
+            table.insert(children, ui.label({
+                key = "member:" .. pkg_key .. ":" .. tostring(idx),
+                text = (idx == #members and "└─ " or "├─ ") .. tostring(member),
+                fontSize = SKIN_PKG_MEMBER_FONT_SIZE,
+                fontFamily = "monospace",
+                color = "on_surface_variant",
+                flexGrow = 1,
+                maxLines = 1
+            }))
+        end
+    end
+
     local row_childs = {}
-    if item.icon ~= "" and item.icon ~= nil then
+    if has_members then
+        table.insert(row_childs, ui.button({
+            key = "toggle:" .. pkg_key,
+            text = members_open and "▾" or "▸",
+            variant = "ghost",
+            controlSize = "sm",
+            tooltip = tr(members_open and "tip_collapse_members" or "tip_expand_members"),
+            onClick = function()
+                expanded_packages[pkg_key] = not members_open
+                render()
+            end,
+        }))
+    end
+    if item.icon ~= nil and item.icon ~= "" then
         table.insert(row_childs, ui.image({ path = item.icon, width = SKIN_PKG_ICON_SIZE, height = SKIN_PKG_ICON_SIZE, fit = "stretch" }))
     else
         table.insert(row_childs, ui.glyph({ name = item.glyph or "package", size = SKIN_PKG_ICON_SIZE, color = "on_surface" }))
     end
     table.insert(row_childs, ui.column({ flexGrow = 1 }, children))
-    table.insert(row_childs,
-        ui.button({ 
-                    glyph = "download",
-                    variant = "ghost",
-                    tooltip = tr("tip_update_package"),
-                    onClick = function()
-                        request("update", adapter_name, item.id)
-                    end,
-                })  
-)
+    table.insert(row_childs, ui.button({
+        key = "ignore:" .. pkg_key,
+        glyph = "x",
+        variant = "ghost",
+        controlSize = "sm",
+        tooltip = tr("tip_ignore_package"),
+        onClick = function()
+            setIgnored(item.name, true)
+        end,
+    }))
+    table.insert(row_childs, ui.button({
+        key = "update:" .. pkg_key,
+        glyph = "download",
+        variant = "ghost",
+        tooltip = tr("tip_update_package"),
+        onClick = function()
+            request("update", adapter_name, item.id)
+        end,
+    }))
 
     return ui.row({
+        key = "pkgrow:" .. pkg_key,
         paddingH = 8,
         paddingV = 8,
         borderWidth = 1,
@@ -137,41 +186,101 @@ local function matchesQuery(item, needle)
     return false
 end
 
-local function adapterRow(adapter, needle)
-    local filtering = needle ~= nil and needle ~= ""
-    local updates_to_show = adapter.updates or {}
-    if filtering then
-        updates_to_show = {}
+local function isIgnored(item)
+    return item ~= nil and item.name ~= nil and ignored[item.name] == true
+end
+
+local function visibleUpdates(adapter)
+    local n = 0
+    for _, pkg in ipairs(adapter.updates or {}) do
+        if not isIgnored(pkg) then
+            n = n + 1
+        end
+    end
+    return n
+end
+
+local function ignoredCount()
+    local n = 0
+    if state == nil or state.adapters == nil then
+        return 0
+    end
+    for _, adapter in pairs(state.adapters) do
         for _, pkg in ipairs(adapter.updates or {}) do
-            if matchesQuery(pkg, needle) then
-                table.insert(updates_to_show, pkg)
+            if isIgnored(pkg) then
+                n = n + 1
             end
         end
-        if #updates_to_show == 0 then
-            return nil
+    end
+    return n
+end
+
+local function visibleTotal()
+    local t = totalOf() - ignoredCount()
+    if t < 0 then
+        t = 0
+    end
+    return t
+end
+
+local function setIgnored(name, value)
+    if name == nil then
+        return
+    end
+    if value then
+        ignored[name] = true
+    else
+        ignored[name] = nil
+    end
+    noctalia.state.set("ignored", ignored)
+    render()
+end
+
+local function adapterRow(adapter, needle)
+    local filtering = needle ~= nil and needle ~= ""
+    local shown_total = visibleUpdates(adapter)
+    local updates_to_show = {}
+    for _, pkg in ipairs(adapter.updates or {}) do
+        if not isIgnored(pkg) and (not filtering or matchesQuery(pkg, needle)) then
+            table.insert(updates_to_show, pkg)
         end
+    end
+    if filtering and #updates_to_show == 0 then
+        return nil
+    end
+
+    local hidden_count = 0
+    if not filtering and expanded_adapters[adapter.name] ~= true and #updates_to_show > PAGE_SIZE then
+        hidden_count = #updates_to_show - PAGE_SIZE
+        local sliced = {}
+        for idx = 1, PAGE_SIZE do
+            sliced[idx] = updates_to_show[idx]
+        end
+        updates_to_show = sliced
     end
 
     local title_children = {}
     table.insert(title_children, ui.label({ text = adapter.name, fontSize = SKIN_ADAPTER_TITLE_FONT_SIZE, color = "primary", flexGrow = 0, maxLines = 1 }))
     if filtering then
-        table.insert(title_children, ui.label({ text = "[" .. tostring(#updates_to_show) .. "/" .. tostring(adapter.total) .. "]", fontSize = SKIN_ADAPTER_TITLE_FONT_SIZE, flexGrow = 1, color = "primary", maxLines = 1 }))
-    elseif adapter.total > 0 then
-        table.insert(title_children, ui.label({ text = "[" .. tostring(adapter.total) .. "]", fontSize = SKIN_ADAPTER_TITLE_FONT_SIZE, flexGrow = 1, color = "primary", maxLines = 1 }))
+        table.insert(title_children, ui.label({ text = "[" .. tostring(#updates_to_show) .. "/" .. tostring(shown_total) .. "]", fontSize = SKIN_ADAPTER_TITLE_FONT_SIZE, flexGrow = 1, color = "primary", maxLines = 1 }))
+    elseif shown_total > 0 then
+        table.insert(title_children, ui.label({ text = "[" .. tostring(shown_total) .. "]", fontSize = SKIN_ADAPTER_TITLE_FONT_SIZE, flexGrow = 1, color = "primary", maxLines = 1 }))
     else
         table.insert(title_children, ui.spacer({ flexGrow = 1 }))
     end
-    table.insert(title_children, ui.button({ 
-        glyph = "refresh", 
+    table.insert(title_children, ui.button({
+        key = "adapter-check:" .. tostring(adapter.name),
+        glyph = "refresh",
         variant = "ghost",
         tooltip = tr("tip_check_adapter", { adapter = adapter.name }),
         onClick = function()
             request("check", adapter.name)
         end,
     }))
-    if adapter.total > 0 then
-        table.insert(title_children, ui.button({ 
-            glyph = "download", 
+    if shown_total > 0 then
+        table.insert(title_children, ui.button({
+            key = "adapter-update:" .. tostring(adapter.name),
+            glyph = "download",
             variant = "ghost",
             tooltip = tr("tip_update_adapter", { adapter = adapter.name }),
             onClick = function()
@@ -181,59 +290,56 @@ local function adapterRow(adapter, needle)
     end
 
     local children = {}
+    table.insert(children, ui.row({ key = "adapter-title:" .. tostring(adapter.name), gap = 8, align = "center" }, title_children))
 
-    table.insert(children, ui.row({ gap = 8, align = "center" }, title_children))
-
-    if #adapter.error_msg > 0 then
+    if adapter.error_msg ~= nil and #adapter.error_msg > 0 then
         for idx, msg in ipairs(adapter.error_msg) do
-            table.insert(children, 
-                ui.column({
-                    paddingH = 8,
-                    paddingV = 8,
-                    borderWidth = 1,
-                    fill = "error",
-                    border = "on_error",
-                    radius = 10,
-                    flexGrow = 1,
-                    gap = 8
-                },
-                {
-                    ui.row({ gap = 8, align = "center" },
-                        {
-                            ui.glyph({ name = "alert-circle", color = "on_error" }),
-                            ui.label({ text = tr("error_phase_" .. msg.phase), color = "on_error", flexGrow = 1, maxLines = 1 }),
-                            ui.button({ 
-                                glyph = "clipboard",
-                                variant = "default",
-                                controlSize = "sm",
-                                tooltip = tr("tip_copy_to_clipboard"),
-                                onClick = function()
-                                    noctalia.copyToClipboard(msg.message, "text/plain")
-                                end,
-                            }),
-                            ui.button({ 
-                                glyph = "trash",
-                                variant = "default",
-                                controlSize = "sm",
-                                tooltip = tr("tip_delete_error"),
-                                onClick = function()
-                                    table.remove(adapter.error_msg, idx)
-                                    noctalia.state.set("del_error", {
-                                        adapter = adapter.name,
-                                        idx = idx
-                                    })
-                                end,
+            table.insert(children, ui.column({
+                key = "err:" .. tostring(adapter.name) .. ":" .. tostring(idx),
+                paddingH = 8,
+                paddingV = 8,
+                borderWidth = 1,
+                fill = "error",
+                border = "on_error",
+                radius = 10,
+                flexGrow = 1,
+                gap = 8
+            }, {
+                ui.row({ gap = 8, align = "center" }, {
+                    ui.glyph({ name = "alert-circle", color = "on_error" }),
+                    ui.label({ text = tr("error_phase_" .. msg.phase), color = "on_error", flexGrow = 1, maxLines = 1 }),
+                    ui.button({
+                        glyph = "clipboard",
+                        variant = "default",
+                        controlSize = "sm",
+                        tooltip = tr("tip_copy_to_clipboard"),
+                        onClick = function()
+                            noctalia.copyToClipboard(msg.message, "text/plain")
+                        end,
+                    }),
+                    ui.button({
+                        glyph = "trash",
+                        variant = "default",
+                        controlSize = "sm",
+                        tooltip = tr("tip_delete_error"),
+                        onClick = function()
+                            table.remove(adapter.error_msg, idx)
+                            noctalia.state.set("del_error", {
+                                adapter = adapter.name,
+                                idx = idx
                             })
-                        }),
-                    ui.label({ text = msg.message, color = "on_error", fontSize = SKIN_ERRMSG_FONT_SIZE, fontFamily = "monospace", flexGrow = 1, maxLines = 1 }),
-                }
-            ))
+                        end,
+                    })
+                }),
+                ui.label({ text = msg.message, color = "on_error", fontSize = SKIN_ERRMSG_FONT_SIZE, fontFamily = "monospace", flexGrow = 1, maxLines = 1 }),
+            }))
         end
     end
+
     if adapter.info ~= nil and adapter.info ~= "" then
-        local info_column = {ui.label({ text = adapter.info, color = "primary", flexGrow = 1, maxLines = 4 })}
-        if #adapter.actions > 0 then
-            local action_row_children = {ui.spacer()}
+        local info_column = { ui.label({ text = adapter.info, color = "primary", flexGrow = 1, maxLines = 4 }) }
+        if adapter.actions ~= nil and #adapter.actions > 0 then
+            local action_row_children = { ui.spacer() }
             for _, action in ipairs(adapter.actions) do
                 table.insert(action_row_children, ui.button({
                     glyph = action.glyph,
@@ -248,6 +354,7 @@ local function adapterRow(adapter, needle)
             table.insert(info_column, ui.row({ gap = 8 }, action_row_children))
         end
         table.insert(children, ui.row({
+            key = "info:" .. tostring(adapter.name),
             paddingH = 8,
             paddingV = 8,
             borderWidth = 1,
@@ -256,8 +363,7 @@ local function adapterRow(adapter, needle)
             radius = 10,
             align = "start",
             gap = 8
-        },
-        {
+        }, {
             ui.glyph({ name = "info-circle", color = "on_surface_variant" }),
             ui.column({ flexGrow = 1, gap = 4 }, info_column)
         }))
@@ -267,9 +373,24 @@ local function adapterRow(adapter, needle)
         table.insert(children, packageRow(package, adapter.name))
     end
 
-    return ui.column({
-        gap = 8
-    }, children)
+    if hidden_count > 0 then
+        table.insert(children, ui.row({ key = "more-row:" .. tostring(adapter.name), gap = 8, align = "center" }, {
+            ui.spacer({ flexGrow = 1 }),
+            ui.button({
+                key = "more:" .. tostring(adapter.name),
+                text = tr("more_items", { n = hidden_count }),
+                variant = "ghost",
+                controlSize = "sm",
+                onClick = function()
+                    expanded_adapters[adapter.name] = true
+                    render()
+                end,
+            }),
+            ui.spacer({ flexGrow = 1 }),
+        }))
+    end
+
+    return ui.column({ key = "adapter:" .. tostring(adapter.name), gap = 8 }, children)
 end
 
 local function checkTaskRow(task)
@@ -377,7 +498,7 @@ render = function()
 
     local headline_text, color = headline()
     local phase = phaseOf()
-    local hasUpdates = totalOf() > 0 and phase == "idle"
+    local hasUpdates = visibleTotal() > 0 and phase == "idle"
 
     local children = {
         -- Every child of the header carries a stable key, so the reconciler
@@ -430,7 +551,7 @@ render = function()
         table.insert(children, ui.label({ key = "last-check", text = tr("last_check_time", { time = last_check_time }), color = "on_surface_variant", maxLines = 1, fontSize = SKIN_DATE_FONT_SIZE }))
     end
 
-    if state ~= nil and state.state == "idle" and totalOf() > 0 then
+    if state ~= nil and state.state == "idle" and visibleTotal() > 0 then
         table.insert(children, ui.row({ key = "search-row", gap = 6, align = "center" }, {
             ui.input({
                 key = "search-input:" .. tostring(search_reset_gen),
@@ -454,6 +575,27 @@ render = function()
                     render()
                 end,
             }),
+        }))
+    end
+
+    local ign_total = ignoredCount()
+    if ign_total > 0 and state ~= nil and state.state == "idle" then
+        table.insert(children, ui.row({ key = "ignored-banner", gap = 8, align = "center" }, {
+            ui.spacer({ flexGrow = 1 }),
+            ui.label({ text = tr("ignored_banner", { n = ign_total }), color = "on_surface_variant", fontSize = SKIN_DATE_FONT_SIZE, maxLines = 1 }),
+            ui.button({
+                key = "ignored-clear",
+                text = tr("ignored_clear"),
+                variant = "ghost",
+                controlSize = "sm",
+                tooltip = tr("tip_ignored_clear"),
+                onClick = function()
+                    ignored = {}
+                    noctalia.state.set("ignored", ignored)
+                    render()
+                end,
+            }),
+            ui.spacer({ flexGrow = 1 }),
         }))
     end
 
@@ -535,6 +677,10 @@ end
 function onOpen(_context)
     search_query = ""
     search_reset_gen = search_reset_gen + 1
+    expanded_adapters = {}
+    expanded_packages = {}
+    local ig = noctalia.state.get("ignored")
+    ignored = (type(ig) == "table") and ig or {}
     state = noctalia.state.get("state")
     render()
 end
@@ -545,6 +691,14 @@ noctalia.state.watch("state", function(value)
     end
 
     state = value
+    render()
+end)
+
+local ig_state = noctalia.state.get("ignored")
+ignored = (type(ig_state) == "table") and ig_state or {}
+
+noctalia.state.watch("ignored", function(value)
+    ignored = (type(value) == "table") and value or {}
     render()
 end)
 
