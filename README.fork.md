@@ -112,25 +112,29 @@ PackageKit's `adapter.json` now uses:
 
 ## Tracking upstream
 
-`scripts/upstream-report.sh` compares the upstream plugin with the last state this fork has seen
-and writes a short report. The base commit lives in `.upstream-last-commit`.
+Upstream has no repository of its own: the plugin lives inside the
+[`noctalia-dev/community-plugins`](https://github.com/noctalia-dev/community-plugins) catalog, and the
+last change to `system-updater/` is the `2.2.0` commit itself.
+
+`scripts/upstream-report.py` asks the GitHub REST API for the commits that touch `system-updater/`,
+so nothing has to be cloned (the catalog clone is ~227 MB). It writes `upstream-report.md` and
+remembers the last seen commit in `.upstream-last-commit`.
 
 ```sh
-# one-off
-scripts/upstream-report.sh            # writes ./upstream-report.md and prints it
-
-# daily, unattended
-systemctl --user enable --now noctalia-upstream.timer
+python3 scripts/upstream-report.py     # writes ./upstream-report.md and prints it
 ```
 
-Example units:
+It needs `python3` and network access. Anonymous API calls are limited to 60 per hour, which is
+plenty for a daily run; export `GITHUB_TOKEN` to raise the limit.
+
+Daily, unattended:
 
 ```ini
 # ~/.config/systemd/user/noctalia-upstream.service
 [Service]
 Type=oneshot
 WorkingDirectory=%h/noctalia-plugins/system-updater
-ExecStart=/usr/bin/bash scripts/upstream-report.sh
+ExecStart=/usr/bin/python3 scripts/upstream-report.py
 ```
 
 ```ini
@@ -143,5 +147,5 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-The report is plain Markdown, so the `noctalia-scout` agent can read it and turn it into
-"what changed and what is worth porting" without shell access.
+The report is Markdown, so the `noctalia-scout` agent can read it and turn it into "what changed and
+what is worth porting" without shell access.
