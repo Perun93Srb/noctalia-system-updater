@@ -109,3 +109,39 @@ PackageKit's `adapter.json` now uses:
 "refresh_minutes": 30,
 "check_command": "python3 {adapter_dir}/check.py --no-refresh"
 ```
+
+## Tracking upstream
+
+`scripts/upstream-report.sh` compares the upstream plugin with the last state this fork has seen
+and writes a short report. The base commit lives in `.upstream-last-commit`.
+
+```sh
+# one-off
+scripts/upstream-report.sh            # writes ./upstream-report.md and prints it
+
+# daily, unattended
+systemctl --user enable --now noctalia-upstream.timer
+```
+
+Example units:
+
+```ini
+# ~/.config/systemd/user/noctalia-upstream.service
+[Service]
+Type=oneshot
+WorkingDirectory=%h/noctalia-plugins/system-updater
+ExecStart=/usr/bin/bash scripts/upstream-report.sh
+```
+
+```ini
+# ~/.config/systemd/user/noctalia-upstream.timer
+[Timer]
+OnCalendar=*-*-* 07:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+The report is plain Markdown, so the `noctalia-scout` agent can read it and turn it into
+"what changed and what is worth porting" without shell access.
