@@ -1,6 +1,6 @@
 id = "ilija/system-updater"
 name = "System Updates Manager"
-version = "2.3.0"
+version = "2.4.0"
 plugin_api = 43
 author = "Perun93Srb"
 license = "MIT"
