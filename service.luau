@@ -269,7 +269,7 @@ start_check_queue = function()
         end
         publish_state()
         next_check_task()
-    end, 60000)
+    end, 180000)
 end
 
 -- Start a check for updates.  This will run the check command for each enabled adapter.
@@ -522,7 +522,7 @@ noctalia.state.watch("adapter_action", function(value)
                 publish_state()
             end
         end
-    end, 60000)
+    end, 300000)
 end)
 
 function update()
