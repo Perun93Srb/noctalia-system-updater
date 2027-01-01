@@ -252,7 +252,7 @@ start_check_queue = function()
             end, 240000)
             return
         end
-        log("Skipping metadata refresh for " .. refresh_name .. " (last refresh within " .. tostring(refresh_minutes) .. " min)")
+        log("Metadata refresh skipped for " .. refresh_name .. " (last refresh within " .. tostring(refresh_minutes) .. " min)")
     end
 
     local cmd = task_checking.pending[1].cmd
