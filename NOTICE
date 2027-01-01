@@ -1,0 +1,13 @@
+This repository contains a modified copy of the Noctalia plugin
+"System Updates Manager" (system-updater), version 2.2.0.
+
+Original author: tordex
+Original location: https://github.com/noctalia-dev/community-plugins/tree/main/system-updater
+Original license: MIT (as declared in plugin.toml)
+
+This copy is maintained by Perun93Srb as an independent fork under the plugin id
+`ilija/system-updater`. It keeps the MIT license; the original copyright notice
+remains in LICENSE and in this NOTICE.
+
+Modifications are described in README.fork.md and in the git history of this
+repository.
