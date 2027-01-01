@@ -45,6 +45,9 @@ local task_updating = {
 
 local state = "idle"
 
+-- Timestamp of the last metadata refresh, per adapter.
+local last_refresh = {}
+
 local function cfg(key)
     return noctalia.getConfig(key)
 end
@@ -218,6 +221,34 @@ start_check_queue = function()
         publish_state()
         return
     end
+    local refresh_name = task_checking.pending[1].adapter
+    local refresh_def = adapters[refresh_name]
+    if refresh_def ~= nil and refresh_def.refresh_command ~= nil and refresh_def.refresh_command ~= "" then
+        local refresh_minutes = tonumber(cfg("refresh_minutes")) or tonumber(refresh_def.refresh_minutes) or 30
+        local last = last_refresh[refresh_name]
+        local due = refresh_minutes <= 0 or last == nil or os.difftime(os.time(), last) >= refresh_minutes * 60
+        if due then
+            local task_ref = task_checking.pending[1]
+            task_ref.state = "running"
+            publish_state()
+            local refresh_cmd = string.gsub(refresh_def.refresh_command, "{plugin_dir}", noctalia.pluginDir())
+            noctalia.runAsync(refresh_cmd, function(result)
+                last_refresh[refresh_name] = os.time()
+                if result.timedOut then
+                    log("Metadata refresh for " .. refresh_name .. " timed out; using cached metadata")
+                elseif result.exitCode ~= 0 then
+                    log("Metadata refresh for " .. refresh_name .. " exited with " .. tostring(result.exitCode))
+                end
+                if task_ref ~= nil then
+                    task_ref.state = "waiting"
+                end
+                publish_state()
+                start_check_queue()
+            end, 240000)
+            return
+        end
+    end
+
     local cmd = task_checking.pending[1].cmd
     local adapter = task_checking.pending[1].adapter
     task_checking.pending[1].state = "running"

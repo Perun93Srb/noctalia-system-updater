@@ -1,8 +1,13 @@
 {
     "name": "PackageKit",
     "enabled": true,
-    "dependencies": ["python3", "pkgcli"],
-    "check_command": "python3 {adapter_dir}/check.py",
+    "dependencies": [
+        "python3",
+        "pkgcli"
+    ],
+    "refresh_command": "pkgcli refresh force",
+    "refresh_minutes": 30,
+    "check_command": "python3 {adapter_dir}/check.py --no-refresh",
     "update_package_command": "pkgcli -y -q update \"{package_name}\"",
     "update_all_command": "pkgcli -y -q offline-update prepare",
     "actions": {

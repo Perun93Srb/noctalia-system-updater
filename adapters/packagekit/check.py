@@ -118,7 +118,7 @@ def check_offline_update_status():
     return reboot_info
 
 
-def package_kit_updates():
+def package_kit_updates(do_refresh=True):
 
     info = check_offline_update_status()
     if info != "":
@@ -140,7 +140,8 @@ def package_kit_updates():
             "updates": []
         }
 
-    refresh_updates()
+    if do_refresh:
+        refresh_updates()
 
     updates = get_updates_list()
 
@@ -166,4 +167,9 @@ def package_kit_updates():
     }
 
 if __name__ == "__main__":
-    print(json.dumps(package_kit_updates(), indent=2, ensure_ascii=False))
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Check PackageKit updates.")
+    parser.add_argument("--no-refresh", action="store_true", help="Skip the metadata refresh.")
+    args = parser.parse_args()
+    print(json.dumps(package_kit_updates(do_refresh=not args.no_refresh), indent=2, ensure_ascii=False))

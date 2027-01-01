@@ -92,6 +92,8 @@
       "label": "Show the update count"
     }
   },
+  "settings.refresh_minutes.description": "How often to refresh package metadata (PackageKit). 0 refreshes on every check.",
+  "settings.refresh_minutes.label": "Metadata refresh interval (minutes)",
   "status_checking": "Checking for updates…",
   "status_clean": "Everything is up to date",
   "status_idle": {
