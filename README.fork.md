@@ -70,3 +70,23 @@ git checkout main -- .        # or: git merge upstream/main into a sync branch
 
 Take only changes under `system-updater/`, and re-apply the plugin id
 (`ilija/system-updater`) plus the three fork features above.
+
+## Notes learned the hard way
+
+- **Path source needs the folder to match the id.** With `id = "ilija/system-updater"`,
+  the plugin must live in a folder named `system-updater` (`~/noctalia-plugins/system-updater`).
+  A folder named `system-updater-fork` makes the engine fail with
+  `parse error: File could not be opened for reading`.
+- **Entry ids differ from entry names.** The bar widget is `ilija/system-updater:status`
+  (the manifest declares `[[widget]] id = "status"`), the panel is
+  `ilija/system-updater:panel`.
+- **Noctalia logs to `~/.cache/noctalia/noctalia.log`**, not to the systemd journal, and plugin
+  state is persisted in `~/.local/state/noctalia/state.toml`. Check those first when a panel
+  freezes: a Luau error in `render()` leaves the panel on its last frame.
+- **Luau local scope:** a `local function` is not visible to code above it. Any helper used by
+  `headline()` or `packageRow()` must be defined before them, or it resolves to a global `nil`
+  and the panel dies only when it first reaches that branch (here: the `checking` -> `idle`
+  transition).
+- **PackageKit timing on Tumbleweed:** `pkgcli refresh force` ~52 s, `pkgcli list-updates --json`
+  ~5 s. The upstream 60 s check timeout therefore fails intermittently; this fork raises the
+  check timeout to 180 s and the action timeout to 300 s.
