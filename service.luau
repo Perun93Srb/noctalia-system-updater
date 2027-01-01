@@ -231,13 +231,18 @@ start_check_queue = function()
             local task_ref = task_checking.pending[1]
             task_ref.state = "running"
             publish_state()
+            local refresh_started = os.time()
+            log("Refreshing metadata for " .. refresh_name .. " (gate " .. tostring(refresh_minutes) .. " min)")
             local refresh_cmd = string.gsub(refresh_def.refresh_command, "{plugin_dir}", noctalia.pluginDir())
             noctalia.runAsync(refresh_cmd, function(result)
                 last_refresh[refresh_name] = os.time()
+                local elapsed = os.difftime(os.time(), refresh_started)
                 if result.timedOut then
-                    log("Metadata refresh for " .. refresh_name .. " timed out; using cached metadata")
+                    log("Metadata refresh for " .. refresh_name .. " timed out after " .. tostring(elapsed) .. "s; using cached metadata")
                 elseif result.exitCode ~= 0 then
-                    log("Metadata refresh for " .. refresh_name .. " exited with " .. tostring(result.exitCode))
+                    log("Metadata refresh for " .. refresh_name .. " exited with " .. tostring(result.exitCode) .. " after " .. tostring(elapsed) .. "s")
+                else
+                    log("Metadata refresh for " .. refresh_name .. " done in " .. tostring(elapsed) .. "s")
                 end
                 if task_ref ~= nil then
                     task_ref.state = "waiting"
@@ -247,6 +252,7 @@ start_check_queue = function()
             end, 240000)
             return
         end
+        log("Skipping metadata refresh for " .. refresh_name .. " (last refresh within " .. tostring(refresh_minutes) .. " min)")
     end
 
     local cmd = task_checking.pending[1].cmd
