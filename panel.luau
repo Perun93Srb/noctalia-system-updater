@@ -50,6 +50,56 @@ local function busy()
     return phase ~= "idle"
 end
 
+local function isIgnored(item)
+    return item ~= nil and item.name ~= nil and ignored[item.name] == true
+end
+
+local function visibleUpdates(adapter)
+    local n = 0
+    for _, pkg in ipairs(adapter.updates or {}) do
+        if not isIgnored(pkg) then
+            n = n + 1
+        end
+    end
+    return n
+end
+
+local function ignoredCount()
+    local n = 0
+    if state == nil or state.adapters == nil then
+        return 0
+    end
+    for _, adapter in pairs(state.adapters) do
+        for _, pkg in ipairs(adapter.updates or {}) do
+            if isIgnored(pkg) then
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+
+local function visibleTotal()
+    local t = totalOf() - ignoredCount()
+    if t < 0 then
+        t = 0
+    end
+    return t
+end
+
+local function setIgnored(name, value)
+    if name == nil then
+        return
+    end
+    if value then
+        ignored[name] = true
+    else
+        ignored[name] = nil
+    end
+    noctalia.state.set("ignored", ignored)
+    render()
+end
+
 local function headline()
     local phase = phaseOf()
     if phase == "checking" then
@@ -184,56 +234,6 @@ local function matchesQuery(item, needle)
         end
     end
     return false
-end
-
-local function isIgnored(item)
-    return item ~= nil and item.name ~= nil and ignored[item.name] == true
-end
-
-local function visibleUpdates(adapter)
-    local n = 0
-    for _, pkg in ipairs(adapter.updates or {}) do
-        if not isIgnored(pkg) then
-            n = n + 1
-        end
-    end
-    return n
-end
-
-local function ignoredCount()
-    local n = 0
-    if state == nil or state.adapters == nil then
-        return 0
-    end
-    for _, adapter in pairs(state.adapters) do
-        for _, pkg in ipairs(adapter.updates or {}) do
-            if isIgnored(pkg) then
-                n = n + 1
-            end
-        end
-    end
-    return n
-end
-
-local function visibleTotal()
-    local t = totalOf() - ignoredCount()
-    if t < 0 then
-        t = 0
-    end
-    return t
-end
-
-local function setIgnored(name, value)
-    if name == nil then
-        return
-    end
-    if value then
-        ignored[name] = true
-    else
-        ignored[name] = nil
-    end
-    noctalia.state.set("ignored", ignored)
-    render()
 end
 
 local function adapterRow(adapter, needle)
