@@ -1,6 +1,6 @@
 id = "ilija/system-updater"
 name = "System Updates Manager"
-version = "2.3.0"
+version = "2.4.0"
 plugin_api = 43
 author = "Perun93Srb"
 license = "MIT"
@@ -98,6 +98,15 @@ entry = "widget.luau"
   label_key = "settings.show_count.label"
   description_key = "settings.show_count.description"
   default = true
+
+[[setting]]
+key = "refresh_minutes"
+type = "int"
+label_key = "settings.refresh_minutes.label"
+description_key = "settings.refresh_minutes.description"
+default = 30
+min = 0
+max = 1440
 
 [[service]]
 id = "service"

@@ -90,3 +90,22 @@ Take only changes under `system-updater/`, and re-apply the plugin id
 - **PackageKit timing on Tumbleweed:** `pkgcli refresh force` ~52 s, `pkgcli list-updates --json`
   ~5 s. The upstream 60 s check timeout therefore fails intermittently; this fork raises the
   check timeout to 180 s and the action timeout to 300 s.
+
+## Metadata refresh (added in 2.4.0)
+
+`pkgcli refresh force` takes ~52 s on Tumbleweed while `list-updates` takes ~5 s, so a combined
+check was regularly hitting the timeout. The refresh is now its own step:
+
+- an adapter may declare `refresh_command` and `refresh_minutes`
+- the service runs `refresh_command` only when the gate allows it, with its own 240 s timeout; a
+  failed or timed-out refresh is logged and the check continues on cached metadata
+- `check.py` accepts `--no-refresh` so the adapter no longer refreshes behind the service's back
+- the plugin setting `refresh_minutes` (default 30, `0` = every check) overrides the adapter value
+
+PackageKit's `adapter.json` now uses:
+
+```json
+"refresh_command": "pkgcli refresh force",
+"refresh_minutes": 30,
+"check_command": "python3 {adapter_dir}/check.py --no-refresh"
+```
